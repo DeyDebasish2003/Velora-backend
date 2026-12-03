@@ -75,6 +75,19 @@ public class EmailService {
         );
     }
 
+    public void sendOtpEmail(String toEmail, String otp) {
+    String textBody =
+            "Hi,\n\n" +
+            "Your Velora password reset OTP is: " + otp + "\n\n" +
+            "This OTP is valid for 10 minutes. If you did not request this, please ignore this email.";
+
+    sendResendEmail(
+            toEmail,
+            null,
+            "Velora Password Reset OTP",
+            textBody
+    );
+}
     private void sendResendEmail(String to, String replyTo, String subject, String textContent) {
         if (resendApiKey == null || resendApiKey.isBlank()) {
             throw new IllegalStateException("RESEND_API_KEY is not configured");
