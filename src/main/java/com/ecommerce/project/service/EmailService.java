@@ -105,7 +105,7 @@ public class EmailService {
                 throw new RuntimeException("Resend API failed (" + response.getStatusCode() + "): " + response.getBody());
             }
         } catch (RestClientException ex) {
-            throw new RuntimeException("Failed to send email via Resend API", ex);
-        }
+    throw new RuntimeException("Resend API error: " + ex.getMessage(), ex);
+}
     }
 }
