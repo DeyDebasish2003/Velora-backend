@@ -4,13 +4,11 @@ import com.ecommerce.project.payload.ContactRequestDTO;
 import com.ecommerce.project.payload.OrderDTO;
 import com.ecommerce.project.payload.OrderItemDTO;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
 
 import java.util.HashMap;
 import java.util.List;
@@ -28,7 +26,7 @@ public class EmailService {
     @Value("${ADMIN_EMAIL:${spring.mail.username:}}")
     private String storeEmail;
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestClient restClient = RestClient.create();
 
     // 1. Contact Form -> Sends user's question to your inbox
     public void sendContactEmail(ContactRequestDTO request) {
@@ -85,10 +83,6 @@ public class EmailService {
             throw new IllegalStateException("Recipient email address is missing");
         }
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setBearerAuth(resendApiKey.trim());
-
         Map<String, Object> payload = new HashMap<>();
         payload.put("from", fromEmail);
         payload.put("to", List.of(to.trim()));
@@ -99,12 +93,14 @@ public class EmailService {
         }
 
         try {
-            HttpEntity> entity = new HttpEntity<>(payload, headers);
-            ResponseEntity<String> response = restTemplate.postForEntity(
-                    "https://api.resend.com/emails",
-                    entity,
-                    String.class
-            );
+            ResponseEntity<String> response = restClient.post()
+                    .uri("https://api.resend.com/emails")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .headers(headers -> headers.setBearerAuth(resendApiKey.trim()))
+                    .body(payload)
+                    .retrieve()
+                    .toEntity(String.class);
+
             if (!response.getStatusCode().is2xxSuccessful()) {
                 throw new RuntimeException("Resend API failed (" + response.getStatusCode() + "): " + response.getBody());
             }
