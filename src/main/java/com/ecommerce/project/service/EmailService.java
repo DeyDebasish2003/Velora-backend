@@ -17,27 +17,31 @@ import java.util.Map;
 @Service
 public class EmailService {
 
-    @Value("${RESEND_API_KEY:}")
-    private String resendApiKey;
+    @Value("${BREVO_API_KEY:}")
+    private String brevoApiKey;
 
-    @Value("${RESEND_FROM_EMAIL:Velora <onboarding@resend.dev>}")
-    private String fromEmail;
+    @Value("${BREVO_SENDER_EMAIL:04debasish03@gmail.com}")
+    private String brevoSenderEmail;
 
-    @Value("${ADMIN_EMAIL:${spring.mail.username:}}")
+    @Value("${BREVO_SENDER_NAME:Velora}")
+    private String brevoSenderName;
+
+    @Value("${ADMIN_EMAIL:${spring.mail.username:04debasish03@gmail.com}}")
     private String storeEmail;
 
     private final RestClient restClient = RestClient.create();
 
-    // 1. Contact Form -> Sends user's question to your inbox
+    // 1. Contact Form -> Sends user's question to store inbox
     public void sendContactEmail(ContactRequestDTO request) {
         String textBody =
                 "Name: " + request.getName() + "\n" +
                 "Email: " + request.getEmail() + "\n\n" +
                 "Message:\n" + request.getMessage();
 
-        sendResendEmail(
+        sendBrevoEmail(
                 storeEmail,
                 request.getEmail(),
+                request.getName(),
                 "New Contact Inquiry from " + request.getName(),
                 textBody
         );
@@ -67,58 +71,84 @@ public class EmailService {
         body.append(String.format("Total Amount: $%.2f\n\n", order.getTotalAmount()));
         body.append("We will notify you when your items ship.\n");
 
-        sendResendEmail(
+        sendBrevoEmail(
                 toEmail,
+                null,
                 null,
                 "Order Confirmed! Order #" + order.getOrderId(),
                 body.toString()
         );
     }
 
+    // 3. Password Reset OTP -> Sends 6-digit OTP to user
     public void sendOtpEmail(String toEmail, String otp) {
-    String textBody =
-            "Hi,\n\n" +
-            "Your Velora password reset OTP is: " + otp + "\n\n" +
-            "This OTP is valid for 10 minutes. If you did not request this, please ignore this email.";
+        String textBody =
+                "Hi,\n\n" +
+                "Your Velora password reset OTP is: " + otp + "\n\n" +
+                "This OTP is valid for 10 minutes. If you did not request this, please ignore this email.";
 
-    sendResendEmail(
-            toEmail,
-            null,
-            "Velora Password Reset OTP",
-            textBody
-    );
-}
-    private void sendResendEmail(String to, String replyTo, String subject, String textContent) {
-        if (resendApiKey == null || resendApiKey.isBlank()) {
-            throw new IllegalStateException("RESEND_API_KEY is not configured");
+        sendBrevoEmail(
+                toEmail,
+                null,
+                null,
+                "Velora Password Reset OTP",
+                textBody
+        );
+    }
+
+    private void sendBrevoEmail(
+            String to,
+            String replyToEmail,
+            String replyToName,
+            String subject,
+            String textContent) {
+
+        if (brevoApiKey == null || brevoApiKey.isBlank()) {
+            throw new IllegalStateException("BREVO_API_KEY is not configured");
         }
         if (to == null || to.isBlank()) {
             throw new IllegalStateException("Recipient email address is missing");
         }
+        if (brevoSenderEmail == null || brevoSenderEmail.isBlank()) {
+            throw new IllegalStateException("BREVO_SENDER_EMAIL is not configured");
+        }
+
+        Map<String, Object> sender = new HashMap<>();
+        sender.put("name", brevoSenderName != null && !brevoSenderName.isBlank() ? brevoSenderName.trim() : "Velora");
+        sender.put("email", brevoSenderEmail.trim());
+
+        Map<String, Object> recipient = new HashMap<>();
+        recipient.put("email", to.trim());
 
         Map<String, Object> payload = new HashMap<>();
-        payload.put("from", fromEmail);
-        payload.put("to", List.of(to.trim()));
+        payload.put("sender", sender);
+        payload.put("to", List.of(recipient));
         payload.put("subject", subject);
-        payload.put("text", textContent);
-        if (replyTo != null && !replyTo.isBlank()) {
-            payload.put("reply_to", replyTo.trim());
+        payload.put("textContent", textContent);
+
+        if (replyToEmail != null && !replyToEmail.isBlank()) {
+            Map<String, Object> replyTo = new HashMap<>();
+            replyTo.put("email", replyToEmail.trim());
+            if (replyToName != null && !replyToName.isBlank()) {
+                replyTo.put("name", replyToName.trim());
+            }
+            payload.put("replyTo", replyTo);
         }
 
         try {
             ResponseEntity<String> response = restClient.post()
-                    .uri("https://api.resend.com/emails")
+                    .uri("https://api.brevo.com/v3/smtp/email")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .headers(headers -> headers.setBearerAuth(resendApiKey.trim()))
+                    .header("api-key", brevoApiKey.trim())
                     .body(payload)
                     .retrieve()
                     .toEntity(String.class);
 
             if (!response.getStatusCode().is2xxSuccessful()) {
-                throw new RuntimeException("Resend API failed (" + response.getStatusCode() + "): " + response.getBody());
+                throw new RuntimeException("Brevo API failed (" + response.getStatusCode() + "): " + response.getBody());
             }
         } catch (RestClientException ex) {
-    throw new RuntimeException("Resend API error: " + ex.getMessage(), ex);
-}
+            throw new RuntimeException("Brevo API error: " + ex.getMessage(), ex);
+        }
     }
 }
